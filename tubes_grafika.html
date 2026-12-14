@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taman Sains Tata Surya 3D</title>
+<style>
+  :root { --bg:#05070d; --panel:rgba(14,19,32,.86); --line:#2a3550; --txt:#e6ecff; --mute:#93a0c4; --acc:#ffb347; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--txt);
+    font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; overflow:hidden; }
+  canvas { display:block; }
+  .panel { position:fixed; background:var(--panel); border:1px solid var(--line); border-radius:10px;
+    padding:12px 14px; backdrop-filter:blur(6px); max-height:calc(100vh - 24px); overflow:auto; }
+  #controls { left:12px; top:12px; width:272px; }
+  #info { right:12px; top:12px; width:330px; }
+  h1 { font-size:14px; margin:0 0 2px; color:var(--acc); }
+  h2 { font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--mute); margin:12px 0 6px; }
+  .sub { color:var(--mute); font-size:12px; margin:0 0 4px; }
+  .row { display:flex; gap:6px; flex-wrap:wrap; }
+  button { background:#1a2540; color:var(--txt); border:1px solid var(--line); border-radius:7px;
+    padding:6px 9px; font:inherit; cursor:pointer; }
+  button:hover { background:#24335a; }
+  button.on { border-color:var(--acc); color:var(--acc); }
+  button b { font-family:ui-monospace,Menlo,Consolas,monospace; color:var(--acc); font-weight:600; margin-left:4px; }
+  input[type=range] { width:100%; accent-color:var(--acc); }
+  .legend { display:grid; grid-template-columns:auto 1fr; gap:2px 10px; font-size:12px; color:var(--mute); }
+  .legend kbd { font-family:ui-monospace,Menlo,Consolas,monospace; color:var(--txt); background:#1a2540;
+    border:1px solid var(--line); border-radius:4px; padding:0 5px; justify-self:start; }
+  pre { margin:0; font:12px/1.5 ui-monospace,Menlo,Consolas,monospace; white-space:pre-wrap; color:#cfe0ff; }
+  details { margin-top:10px; color:var(--mute); font-size:12px; }
+  details summary { cursor:pointer; color:var(--txt); }
+  details p { margin:6px 0; }
+  code { font-family:ui-monospace,Menlo,Consolas,monospace; color:var(--acc); }
+  #err { position:fixed; inset:auto 12px 12px 12px; background:#4a1620; border:1px solid #a33; padding:10px 14px;
+    border-radius:8px; display:none; }
+  @media (max-width:820px){ #info{ display:none; } #controls{ width:230px; } }
+</style>
+</head>
+<body>
+
+<div id="controls" class="panel">
+  <h1>Taman Sains Tata Surya 3D</h1>
+  <p class="sub">Rotasi (pada sumbu) vs revolusi (mengelilingi benda lain)</p>
+
+  <h2>Animasi</h2>
+  <div class="row">
+    <button id="bPause">Jeda <b>Spasi</b></button>
+    <button id="bStep" title="Maju 0,25 detik saat dijeda">Langkah <b>.</b></button>
+  </div>
+  <div style="margin-top:8px">Kecepatan: <span id="speedVal">1.0×</span>
+    <input id="speed" type="range" min="0.1" max="5" step="0.1" value="1"></div>
+
+  <h2>Kamera</h2>
+  <div class="row">
+    <button id="bProj">Proyeksi: Perspektif <b>C</b></button>
+    <button id="bReset">Reset kamera <b>R</b></button>
+  </div>
+
+  <h2>Keadaan scene</h2>
+  <div class="row">
+    <button id="bLight">Cahaya: Matahari <b>L</b></button>
+    <button id="bXf">Transformasi Bumi: A <b>T</b></button>
+  </div>
+
+  <h2>Tampilan</h2>
+  <div class="row">
+    <button id="bOrbit" class="on">Lintasan <b>O</b></button>
+    <button id="bAxis" class="on">Sumbu <b>X</b></button>
+    <button id="bLabel" class="on">Label <b>N</b></button>
+    <button id="bShot">Simpan PNG <b>S</b></button>
+  </div>
+
+  <h2>Legenda kontrol</h2>
+  <div class="legend">
+    <kbd>Seret kiri</kbd><span>Orbit kamera</span>
+    <kbd>Seret kanan</kbd><span>Geser (pan)</span>
+    <kbd>Roda</kbd><span>Zoom</span>
+    <kbd>Spasi</kbd><span>Jeda / lanjut animasi</span>
+    <kbd>.</kbd><span>Maju satu langkah (saat jeda)</span>
+    <kbd>C</kbd><span>Ganti perspektif / ortografis</span>
+    <kbd>R</kbd><span>Reset ke tampilan awal</span>
+    <kbd>L</kbd><span>Cahaya Matahari / lingkungan terang</span>
+    <kbd>T</kbd><span>Transformasi Bumi keadaan A / B</span>
+    <kbd>O X N</kbd><span>Lintasan / Sumbu / Label</span>
+    <kbd>[ ]</kbd><span>Kurangi / tambah kecepatan</span>
+    <kbd>S</kbd><span>Simpan tangkapan layar</span>
+    <kbd>H</kbd><span>Sembunyikan / tampilkan panel</span>
+  </div>
+</div>
+
+<div id="info" class="panel">
+  <h1>Telemetri transformasi</h1>
+  <pre id="hud">memuat…</pre>
+  <details>
+    <summary>Skala &amp; periode yang disederhanakan</summary>
+    <p>Skala jarak dan ukuran <b>tidak</b> sesuai kenyataan agar semua benda terbaca. Satu detik simulasi = satu satuan waktu pada kecepatan 1×.</p>
+    <p>Rotasi Bumi 3 s · revolusi Bulan 12 s · revolusi Bumi 60 s · revolusi Mars 112 s · satelit 4 s · Matahari berputar 24 s · wahana 90 s. Perbandingan Bulan : Bumi nyata (27,3 hari : 365 hari ≈ 1 : 13) dipadatkan menjadi 1 : 5.</p>
+  </details>
+  <details>
+    <summary>Titik poros &amp; urutan transformasi</summary>
+    <p>Di Three.js matriks lokal = <code>T · R · S</code>: objek <b>diskalakan</b> dulu, lalu <b>diputar</b>, lalu <b>digeser</b>. Matriks dunia = matriks dunia induk × matriks lokal.</p>
+    <p>Contoh Bulan: <code>M = T(earthSystem) · Rz · S · R(moonTilt) · Ry(θ) · T(2,4; 0; 0)</code>. Poros putar <code>moonPivot</code> berada di pusat Bumi, sehingga memutarnya membuat Bulan mengorbit Bumi. Bila mesh Bulan yang diputar, ia hanya berotasi di pusatnya sendiri.</p>
+    <p><code>moonPivot</code> bersaudara dengan <code>earthSpin</code>, bukan anaknya. Karena itu rotasi Bumi tidak ikut memutar orbit Bulan, sedangkan <code>earthSystem</code> (induk) membawa keduanya saat bergeser, berputar, atau diskalakan.</p>
+  </details>
+</div>
+
+<div id="err"></div>
+
+<script type="text/plain" id="main">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+try {
+
+
+const TAU = Math.PI * 2;
+const deg = THREE.MathUtils.degToRad;
+
+/*1. Parameter (periode & jarak disederhanakan)*/
+const PERIOD = {            // detik simulasi per putaran penuh
+  sunSpin: 24, earthSpin: 3, earthOrbit: 60, moonOrbit: 12,
+  marsSpin: 3.1, marsOrbit: 112, satOrbit: 4, probeOrbit: 90,
+};
+const RADIUS = { sun: 3, earth: 0.9, moon: 0.3, mars: 0.6 };
+const DIST   = { earthOrbit: 14, marsOrbit: 22, moonOrbit: 2.4, satOrbit: 1.5, probeOrbit: 9, probeHeight: 4 };
+
+/* Dua keadaan transformasi untuk sistem Bumi (induk). */
+const XF = {
+  A: { x: DIST.earthOrbit, rotZ: 0,        scale: 1.0 },
+  B: { x: 17,              rotZ: deg(20),  scale: 1.4 },
+};
+
+/*2. Renderer, scene, cahaya*/
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x05070d);
+
+const ambient  = new THREE.AmbientLight(0xffffff, 0.05);
+const hemi     = new THREE.HemisphereLight(0xbcd6ff, 0x2a2438, 0);
+const sunLight = new THREE.PointLight(0xfff0cc, 40, 0, 1);   // decay 1 agar planet jauh tetap terlihat
+scene.add(ambient, hemi, sunLight);
+
+const LIGHT_MODES = {
+  sun:    { label: 'Matahari',          ambient: 0.05, hemi: 0.0, sun: 40 },  // sisi malam gelap
+  bright: { label: 'Lingkungan terang', ambient: 0.55, hemi: 0.9, sun: 22 },  // semua sisi terbaca
+};
+let lightMode = 'sun';
+
+/*3. Kamera (perspektif & ortografis, target sama)*/
+const FOV = 50;
+const HOME = { pos: new THREE.Vector3(0, 20, 34), target: new THREE.Vector3(0, 0, 0) };
+const perspCam = new THREE.PerspectiveCamera(FOV, innerWidth / innerHeight, 0.1, 1000);
+const orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1000);
+perspCam.position.copy(HOME.pos);
+orthoCam.position.copy(HOME.pos);
+let activeCam = perspCam;
+
+const controls = new OrbitControls(activeCam, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 4;
+controls.maxDistance = 140;
+controls.minZoom = 0.25;
+controls.maxZoom = 8;
+controls.target.copy(HOME.target);
+
+/*Frustum ortografis dibuat setara dengan perspektif pada bidang target.*/
+function fitOrtho(dist) {
+  const halfH = dist * Math.tan(deg(FOV / 2));
+  const halfW = halfH * (innerWidth / innerHeight);
+  Object.assign(orthoCam, { left: -halfW, right: halfW, top: halfH, bottom: -halfH });
+  orthoCam.updateProjectionMatrix();
+}
+fitOrtho(HOME.pos.distanceTo(HOME.target));
+
+function setProjection(persp) {
+  const dir = new THREE.Vector3().subVectors(activeCam.position, controls.target);
+  if (persp && activeCam === orthoCam) {
+    // zoom ortografis ekuivalen dengan jarak / zoom pada perspektif
+    const len = dir.length() / orthoCam.zoom;
+    perspCam.position.copy(controls.target).addScaledVector(dir.normalize(), len);
+    activeCam = perspCam;
+  } else if (!persp && activeCam === perspCam) {
+    orthoCam.position.copy(perspCam.position);
+    orthoCam.zoom = 1;
+    fitOrtho(dir.length());
+    activeCam = orthoCam;
+  }
+  controls.object = activeCam;
+  controls.update();
+  ui.proj.innerHTML = `Proyeksi: ${persp ? 'Perspektif' : 'Ortografis'} <b>C</b>`;
+}
+function resetCamera() {
+  controls.enableDamping = false; controls.update();   // buang sisa momentum agar kembali tepat ke posisi awal
+  perspCam.position.copy(HOME.pos);
+  orthoCam.position.copy(HOME.pos);
+  orthoCam.zoom = 1;
+  controls.target.copy(HOME.target);
+  fitOrtho(HOME.pos.distanceTo(HOME.target));
+  activeCam = perspCam;                // tampilan awal = perspektif
+  controls.object = perspCam;
+  controls.update();
+  controls.enableDamping = true;
+  ui.proj.innerHTML = 'Proyeksi: Perspektif <b>C</b>';
+}
+
+/*4. Helper pembuat objek*/
+function blobTexture({ base, blobs, count, seed, w = 512, h = 256, ellipse = true, extra }) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.fillStyle = base; g.fillRect(0, 0, w, h);
+  let s = seed; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  g.fillStyle = blobs;
+  for (let i = 0; i < count; i++) {
+    g.beginPath();
+    g.ellipse(rnd() * w, 30 + rnd() * (h - 60), 10 + rnd() * 38, 8 + rnd() * 22, rnd() * 3, 0, TAU);
+    g.fill();
+  }
+  if (extra) extra(g, w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+function makeLabel(text, color = '#ffffff') {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const g = c.getContext('2d');
+  g.font = 'bold 30px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,.85)'; g.strokeText(text, 128, 34);
+  g.fillStyle = color; g.fillText(text, 128, 34);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  sp.scale.set(4, 1, 1); sp.renderOrder = 10;
+  labels.push(sp); return sp;
+}
+
+function circleLine(color, segments = 160) {
+  const pts = [];
+  for (let i = 0; i < segments; i++) { const a = TAU * i / segments; pts.push(new THREE.Vector3(Math.cos(a), 0, Math.sin(a))); }
+  const l = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.75 }));
+  orbitLines.push(l); return l;           // radius 1; skala diatur lewat object.scale
+}
+
+function axisMarker(halfLength, color) {  // silinder tipis + kepala panah (kerucut) di kutub utara
+  const g = new THREE.Group();
+  const m = new THREE.MeshBasicMaterial({ color });
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, halfLength * 2, 8), m);
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.28, 12), m);
+  tip.position.y = halfLength;
+  g.add(shaft, tip); axisMarkers.push(g); return g;
+}
+
+const labels = [], orbitLines = [], axisMarkers = [];
+
+/*5. Alas & latar*/
+const ground = new THREE.GridHelper(80, 40, 0x35507a, 0x1a2640);   // alas
+ground.position.y = -6;
+scene.add(ground);
+
+{ // bintang (Points)
+  const n = 700, p = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const r = 140 + Math.random() * 80, a = Math.random() * TAU, b = Math.acos(2 * Math.random() - 1);
+    p.set([r * Math.sin(b) * Math.cos(a), r * Math.cos(b), r * Math.sin(b) * Math.sin(a)], i * 3);
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  scene.add(new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xcfd8ff, size: 1.6, sizeAttenuation: false })));
+}
+
+/*6. Matahari*/
+const sun = new THREE.Group(); sun.name = 'sun';
+{
+  const tex = blobTexture({ base: '#ffb21f', blobs: '#e0780f', count: 26, seed: 11 });
+  sun.add(new THREE.Mesh(new THREE.SphereGeometry(RADIUS.sun, 48, 32), new THREE.MeshBasicMaterial({ map: tex })));
+  sun.add(new THREE.Mesh(new THREE.SphereGeometry(RADIUS.sun * 1.16, 32, 24),
+    new THREE.MeshBasicMaterial({ color: 0xff9a1a, transparent: true, opacity: 0.22, depthWrite: false })));
+  sun.add(axisMarker(RADIUS.sun * 1.35, 0xffe9a8));
+  const lb = makeLabel('Matahari', '#ffd27a'); lb.position.y = RADIUS.sun + 1.6; sun.add(lb);
+}
+scene.add(sun);
+
+/*7. Sistem Bumi (OBJEK MAJEMUK / INDUK)
+ *  earthPivot            -> revolusi Bumi mengelilingi Matahari (poros: Matahari)
+ *    earthSystem        -> INDUK: translasi (x), rotasi (z), skala
+ *        earthTilt      -> kemiringan sumbu 23,5 derajat
+ *          └ earthSpin  -> rotasi Bumi (poros: pusat Bumi)
+ *              └ earthMesh
+ *        moonTilt       -> kemiringan orbit Bulan 5 derajat
+ *           moonPivot  -> revolusi Bulan (poros: pusat Bumi)
+ *              └ moonMesh (x = 2,4)
+ *        satTilt        -> inklinasi orbit satelit
+ *            satPivot   -> revolusi satelit
+ *               satellite (majemuk: badan, 2 panel, antena)
+ */
+const earthPivot  = new THREE.Group(); earthPivot.name = 'earthPivot';
+const earthSystem = new THREE.Group(); earthSystem.name = 'earthSystem';
+earthSystem.position.x = XF.A.x;
+earthPivot.add(earthSystem);
+
+const earthTilt = new THREE.Group(); earthTilt.rotation.z = deg(-23.5);
+const earthSpin = new THREE.Group();
+{
+  const tex = blobTexture({
+    base: '#1f5fbf', blobs: '#3e9b4f', count: 30, seed: 7,
+    extra: (g, w, h) => {
+      g.fillStyle = '#f4f8ff'; g.fillRect(0, 0, w, 16); g.fillRect(0, h - 16, w, 16);   // kutub
+      g.fillStyle = '#ff5a36'; g.fillRect(0, 0, 8, h);                                   // meridian penanda rotasi
+    },
+  });
+  earthSpin.add(new THREE.Mesh(new THREE.SphereGeometry(RADIUS.earth, 48, 32),
+    new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 })));
+}
+earthTilt.add(earthSpin, axisMarker(RADIUS.earth * 1.55, 0xff4d4d));
+earthSystem.add(earthTilt);
+
+const moonTilt = new THREE.Group(); moonTilt.rotation.z = deg(5);
+const moonPivot = new THREE.Group();
+const moonMesh = new THREE.Mesh(new THREE.SphereGeometry(RADIUS.moon, 24, 16),
+  new THREE.MeshLambertMaterial({ map: blobTexture({ base: '#b5b5b5', blobs: '#7d7d7d', count: 24, seed: 3, w: 256, h: 128 }) }));
+moonMesh.position.x = DIST.moonOrbit;
+moonPivot.add(moonMesh);
+const moonOrbitLine = circleLine(0xbfc7d9); moonOrbitLine.scale.set(DIST.moonOrbit, 1, DIST.moonOrbit);
+moonTilt.add(moonOrbitLine, moonPivot);
+earthSystem.add(moonTilt);
+
+const satTilt = new THREE.Group(); satTilt.rotation.z = deg(50);
+const satPivot = new THREE.Group();
+const satellite = new THREE.Group(); satellite.name = 'satellite';
+{
+  const gold = new THREE.MeshStandardMaterial({ color: 0xd9b24a, metalness: 0.7, roughness: 0.35 });
+  const blue = new THREE.MeshStandardMaterial({ color: 0x2f6bff, metalness: 0.3, roughness: 0.3, emissive: 0x0a2260 });
+  satellite.add(new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.22), gold));
+  for (const s of [-1, 1]) {
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.02, 0.16), blue);
+    panel.position.x = s * 0.27; satellite.add(panel);
+  }
+  const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.2, 6), gold);
+  ant.position.y = 0.16; satellite.add(ant);
+  const lb = makeLabel('Satelit', '#ffe08a'); lb.position.y = 0.55; lb.scale.set(2.4, 0.6, 1); satellite.add(lb);
+}
+satellite.position.x = DIST.satOrbit;
+satPivot.add(satellite);
+const satOrbitLine = circleLine(0xffd45e); satOrbitLine.scale.set(DIST.satOrbit, 1, DIST.satOrbit);
+satTilt.add(satOrbitLine, satPivot);
+earthSystem.add(satTilt);
+
+{ const lb = makeLabel('Bumi', '#7fc4ff'); lb.position.y = RADIUS.earth + 1.0; earthSystem.add(lb); }
+{ const lb = makeLabel('Bulan', '#dfe4ee'); lb.position.y = 0.7; lb.scale.set(2.6, 0.65, 1); moonMesh.add(lb); }
+
+scene.add(earthPivot);
+const earthOrbitLine = circleLine(0x4a86d9); earthOrbitLine.scale.set(XF.A.x, 1, XF.A.x); scene.add(earthOrbitLine);
+
+/*8. Planet tambahan: Mars*/
+const marsPivot = new THREE.Group();
+const mars = new THREE.Mesh(new THREE.IcosahedronGeometry(RADIUS.mars, 1),
+  new THREE.MeshStandardMaterial({ color: 0xc1583a, flatShading: true, roughness: 0.95 }));   // arsiran datar
+mars.position.x = DIST.marsOrbit;
+marsPivot.add(mars);
+{ const lb = makeLabel('Mars', '#ff9d7a'); lb.position.y = 1.2; mars.add(lb); }
+scene.add(marsPivot);
+const marsOrbitLine = circleLine(0xd9674a); marsOrbitLine.scale.set(DIST.marsOrbit, 1, DIST.marsOrbit); scene.add(marsOrbitLine);
+
+/*9. Wahana pengamat (objek majemuk)*/
+const probePivot = new THREE.Group();
+const probeHolder = new THREE.Group(); probeHolder.position.set(DIST.probeOrbit, DIST.probeHeight, 0);
+const probe = new THREE.Group(); probe.name = 'probe';          // hidung menghadap +Z agar lookAt() tepat
+{
+  const hull  = new THREE.MeshStandardMaterial({ color: 0xdfe6f2, metalness: 0.5, roughness: 0.4 });
+  const panel = new THREE.MeshStandardMaterial({ color: 0x1fb6c9, metalness: 0.3, roughness: 0.35, emissive: 0x053a42 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.7, 16).rotateX(Math.PI / 2), hull);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.3, 16).rotateX(Math.PI / 2), hull);
+  nose.position.z = 0.5;
+  const lens = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), new THREE.MeshBasicMaterial({ color: 0x66ffee }));
+  lens.position.z = 0.66;
+  probe.add(body, nose, lens);
+  for (const s of [-1, 1]) {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.02, 0.3), panel);
+    p.position.x = s * 0.55; probe.add(p);
+  }
+}
+probeHolder.add(probe);
+{ const lb = makeLabel('Wahana', '#7ff0e0'); lb.position.y = 0.9; probeHolder.add(lb); }
+probePivot.add(probeHolder);
+scene.add(probePivot);
+const probeOrbitLine = circleLine(0x2fb7c4); probeOrbitLine.scale.set(DIST.probeOrbit, 1, DIST.probeOrbit);
+probeOrbitLine.position.y = DIST.probeHeight; scene.add(probeOrbitLine);
+
+/*10. Keadaan & animasi*/
+const state = { simTime: 0, paused: false, speed: 1, xf: 'A', xfK: 0, xfTarget: 0, showOrbit: true, showAxis: true, showLabel: true };
+
+function applyTime(t) {
+  sun.rotation.y         = TAU * t / PERIOD.sunSpin;
+  earthPivot.rotation.y  = TAU * t / PERIOD.earthOrbit;
+  earthSpin.rotation.y   = TAU * t / PERIOD.earthSpin;
+  moonPivot.rotation.y   = TAU * t / PERIOD.moonOrbit;     // Bulan terkunci pasang surut (sisi sama ke Bumi)
+  satPivot.rotation.y    = TAU * t / PERIOD.satOrbit;
+  marsPivot.rotation.y   = TAU * t / PERIOD.marsOrbit;
+  mars.rotation.y        = TAU * t / PERIOD.marsSpin;
+  probePivot.rotation.y  = -TAU * t / PERIOD.probeOrbit;   // arah berlawanan agar mudah dibedakan
+}
+
+/** Transformasi induk: translasi + rotasi + skala, diinterpolasi (waktu nyata, 1 detik). */
+function applyTransform(k) {
+  const e = k * k * (3 - 2 * k);
+  const L = (a, b) => a + (b - a) * e;
+  earthSystem.position.x = L(XF.A.x, XF.B.x);
+  earthSystem.rotation.z = L(XF.A.rotZ, XF.B.rotZ);
+  earthSystem.scale.setScalar(L(XF.A.scale, XF.B.scale));
+  const r = earthSystem.position.x;
+  earthOrbitLine.scale.set(r, 1, r);                       // lintasan Bumi mengikuti translasi
+}
+
+/*11. UI*/
+const $ = id => document.getElementById(id);
+const ui = { proj: $('bProj'), pause: $('bPause'), light: $('bLight'), xf: $('bXf'), speedVal: $('speedVal'), speed: $('speed') };
+
+function togglePause() { state.paused = !state.paused; ui.pause.innerHTML = `${state.paused ? 'Lanjut' : 'Jeda'} <b>Spasi</b>`; ui.pause.classList.toggle('on', state.paused); }
+function stepOnce()    { if (state.paused) state.simTime += 0.25; }
+function setSpeed(v)   { state.speed = Math.min(5, Math.max(0.1, v)); ui.speed.value = state.speed; ui.speedVal.textContent = state.speed.toFixed(1) + '×'; }
+function toggleProj()  { setProjection(activeCam === orthoCam); }
+function setLight(m)   {
+  lightMode = m; const L = LIGHT_MODES[m];
+  ambient.intensity = L.ambient; hemi.intensity = L.hemi; sunLight.intensity = L.sun;
+  ui.light.innerHTML = `Cahaya: ${L.label} <b>L</b>`; ui.light.classList.toggle('on', m === 'bright');
+}
+function toggleLight() { setLight(lightMode === 'sun' ? 'bright' : 'sun'); }
+function toggleXf()    { state.xf = state.xf === 'A' ? 'B' : 'A'; state.xfTarget = state.xf === 'A' ? 0 : 1; ui.xf.innerHTML = `Transformasi Bumi: ${state.xf} <b>T</b>`; ui.xf.classList.toggle('on', state.xf === 'B'); }
+function toggleList(key, list, btn) { state[key] = !state[key]; list.forEach(o => o.visible = state[key]); $(btn).classList.toggle('on', state[key]); }
+const toggleOrbit = () => toggleList('showOrbit', orbitLines, 'bOrbit');
+const toggleAxis  = () => toggleList('showAxis', axisMarkers, 'bAxis');
+const toggleLabel = () => toggleList('showLabel', labels, 'bLabel');
+
+let panelsHidden = false;
+function togglePanels() { panelsHidden = !panelsHidden; document.querySelectorAll('.panel').forEach(p => p.style.display = panelsHidden ? 'none' : ''); }
+
+function screenshot() {
+  renderer.render(scene, activeCam);
+  renderer.domElement.toBlob(b => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(b);
+    a.download = `tata-surya_${activeCam === orthoCam ? 'ortografis' : 'perspektif'}_t${state.simTime.toFixed(1)}.png`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+}
+
+$('bPause').onclick = togglePause; $('bStep').onclick = stepOnce; $('bProj').onclick = toggleProj;
+$('bReset').onclick = resetCamera; $('bLight').onclick = toggleLight; $('bXf').onclick = toggleXf;
+$('bOrbit').onclick = toggleOrbit; $('bAxis').onclick = toggleAxis; $('bLabel').onclick = toggleLabel;
+$('bShot').onclick = screenshot;
+ui.speed.oninput = e => setSpeed(parseFloat(e.target.value));
+document.querySelectorAll('.panel button').forEach(b => b.addEventListener('click', () => b.blur()));
+
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  const map = { ' ': togglePause, '.': stepOnce, c: toggleProj, r: resetCamera, l: toggleLight, t: toggleXf,
+                o: toggleOrbit, x: toggleAxis, n: toggleLabel, s: screenshot, h: togglePanels,
+                '[': () => setSpeed(state.speed - 0.1), ']': () => setSpeed(state.speed + 0.1) };
+  if (map[k]) { e.preventDefault(); map[k](); }
+});
+
+addEventListener('resize', () => {
+  renderer.setSize(innerWidth, innerHeight);
+  perspCam.aspect = innerWidth / innerHeight; perspCam.updateProjectionMatrix();
+  const dist = activeCam === orthoCam ? orthoCam.position.distanceTo(controls.target) : 0;
+  if (activeCam === orthoCam) { const z = orthoCam.zoom; fitOrtho(dist); orthoCam.zoom = z; orthoCam.updateProjectionMatrix(); }
+  else fitOrtho(perspCam.position.distanceTo(controls.target));
+});
+
+/*12. Telemetri (bukti transformasi induk → anak)*/
+const hud = $('hud');
+const v3 = v => `(${v.x.toFixed(2).padStart(6)},${v.y.toFixed(2).padStart(6)},${v.z.toFixed(2).padStart(6)})`;
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
+function updateHud() {
+  earthSystem.getWorldPosition(_a);
+  moonMesh.getWorldPosition(_b);
+  _c.copy(_b); earthSystem.worldToLocal(_c);
+  const dWorld = _b.distanceTo(_a);
+  hud.textContent =
+`t = ${state.simTime.toFixed(2)} s   ×${state.speed.toFixed(1)}   ${state.paused ? '[JEDA]' : '[JALAN]'}
+Kamera : ${activeCam === orthoCam ? 'Ortografis' : 'Perspektif'}  jarak ${activeCam.position.distanceTo(controls.target).toFixed(1)}  zoom ${activeCam.zoom.toFixed(2)}
+Cahaya : ${LIGHT_MODES[lightMode].label}
+
+INDUK earthSystem — keadaan ${state.xf}
+ translasi x lokal : ${earthSystem.position.x.toFixed(2)}
+ rotasi z          : ${(earthSystem.rotation.z * 180 / Math.PI).toFixed(1)}°
+ skala             : ${earthSystem.scale.x.toFixed(2)}
+ posisi dunia      : ${v3(_a)}
+
+ANAK Bulan (moonMesh)
+ posisi lokal*     : ${v3(_c)}
+ posisi dunia      : ${v3(_b)}
+ jarak ke Bumi     : lokal ${DIST.moonOrbit.toFixed(2)} → dunia ${dWorld.toFixed(2)}
+ (*relatif ke earthSystem; jarak dunia = lokal × skala induk)
+
+Rotasi Bumi (earthSpin): ${((earthSpin.rotation.y % TAU) * 180 / Math.PI).toFixed(0)}°  — tidak mengubah orbit Bulan`;
+}
+
+/*13. Loop utama*/
+const clock = new THREE.Clock();
+const _earthW = new THREE.Vector3();
+let hudTimer = 0;
+function tick() {
+  const dt = Math.min(clock.getDelta(), 0.1);
+  if (!state.paused) state.simTime += dt * state.speed;
+
+  const dir = Math.sign(state.xfTarget - state.xfK);                 // transisi A↔B memakai waktu nyata
+  if (dir) { state.xfK = THREE.MathUtils.clamp(state.xfK + dir * dt, 0, 1); }
+  applyTransform(state.xfK);
+  applyTime(state.simTime);
+
+  scene.updateMatrixWorld(true);
+  earthSystem.getWorldPosition(_earthW);
+  probe.lookAt(_earthW);                                              // wahana selalu menghadap Bumi
+
+  controls.update();
+  renderer.render(scene, activeCam);
+
+  hudTimer += dt; if (hudTimer > 0.1) { hudTimer = 0; updateHud(); }
+  requestAnimationFrame(tick);
+}
+setLight('sun');
+tick();
+
+window.__solar = { THREE, scene, state, earthSystem, moonMesh, probe, controls, get cam() { return activeCam; }, perspCam, orthoCam, setProjection, resetCamera, setLight, applyTime, updateHud };
+
+} catch (err) {
+  const el = document.getElementById('err');
+  el.style.display = 'block';
+  el.textContent = 'Gagal menjalankan scene: ' + err.message;
+  console.error(err);
+}
+</script>
+
+<!-- Pemuat Three.js r160 (MIT): mencoba beberapa CDN berurutan -->
+<script>
+(function () {
+  var V = '0.160.0';
+  var CDNS = ['https://cdn.jsdelivr.net/npm/three@' + V + '/', 'https://unpkg.com/three@' + V + '/'];
+  function fail(msg) { var e = document.getElementById('err'); e.style.display = 'block'; e.textContent = msg; }
+  function pick(i) {
+    if (i >= CDNS.length) return fail('Three.js tidak bisa diunduh dari CDN manapun. Periksa koneksi internet / jaringan kampus, atau ganti jaringan (mis. hotspot HP).');
+    fetch(CDNS[i] + 'build/three.module.js', { method: 'HEAD' })
+      .then(function (r) { if (!r.ok) throw 0; start(CDNS[i]); })
+      .catch(function () { pick(i + 1); });
+  }
+  function start(base) {
+    var im = document.createElement('script'); im.type = 'importmap';
+    im.textContent = JSON.stringify({ imports: { three: base + 'build/three.module.js', 'three/addons/': base + 'examples/jsm/' } });
+    document.head.appendChild(im);
+    var m = document.createElement('script'); m.type = 'module';
+    m.textContent = document.getElementById('main').textContent;
+    document.body.appendChild(m);
+    setTimeout(function () { if (!window.__solar && document.getElementById('err').style.display !== 'block') fail('Scene gagal dimulai. Buka Console browser (F12) untuk melihat galat; pastikan WebGL aktif.'); }, 8000);
+  }
+  pick(0);
+})();
+</script>
+</body>
+</html>
